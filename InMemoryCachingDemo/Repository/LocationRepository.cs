@@ -24,15 +24,17 @@ public class LocationRepository
         _cache = cache;
     }
     
-    // 1. Manual Eviction for Countries
+    // Countries: Manual eviction + High Priority
     public async Task<List<Country>> GetCountriesAsync()
     {
         var cacheKey = "Countries";
         if (!_cache.TryGetValue(cacheKey, out List<Country>? countries))
         {
             countries = await _context.Countries.AsNoTracking().ToListAsync();
-            // Manual eviction means: do not set any expiration time
-            _cache.Set(cacheKey, countries);  // No expiration
+            // Set high priority and no expiration
+            var cacheEntryOptions = new MemoryCacheEntryOptions()
+                .SetPriority(CacheItemPriority.High);
+            _cache.Set(cacheKey, countries, cacheEntryOptions);
         }
         return countries ?? new List<Country>();
     }
@@ -60,7 +62,7 @@ public class LocationRepository
         RemoveCountriesFromCache();
     }
     
-    // 2. Sliding Expiration for States
+    // States: Sliding expiration + Normal priority
     public async Task<List<State>> GetStatesAsync(int countryId)
     {
         string cacheKey = $"States_{countryId}";
@@ -72,13 +74,14 @@ public class LocationRepository
                 .ToListAsync();
             // Configure sliding expiration
             var cacheEntryOptions = new MemoryCacheEntryOptions()
-                .SetSlidingExpiration(TimeSpan.FromSeconds(30));
+                .SetSlidingExpiration(TimeSpan.FromSeconds(30))
+                .SetPriority(CacheItemPriority.Normal);
             _cache.Set(cacheKey, states, cacheEntryOptions);
         }
         return states ?? new List<State>();
     }
 
-    // 3. Absolute Expiration for Cities
+    // Cities: Absolute expiration + Low priority
     public async Task<List<City>> GetCitiesAsync(int stateId)
     {
         string cacheKey = $"Cities_{stateId}";
@@ -90,7 +93,8 @@ public class LocationRepository
                 .ToListAsync();
             // Configure absolute expiration
             var cacheEntryOptions = new MemoryCacheEntryOptions()
-                .SetAbsoluteExpiration(TimeSpan.FromSeconds(30));
+                .SetAbsoluteExpiration(TimeSpan.FromSeconds(30))
+                .SetPriority(CacheItemPriority.Low);
             
             _cache.Set(cacheKey, cities, cacheEntryOptions);
         }
