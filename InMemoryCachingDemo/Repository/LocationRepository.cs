@@ -24,57 +24,77 @@ public class LocationRepository
         _cache = cache;
     }
     
+    // 1. Manual Eviction for Countries
     public async Task<List<Country>> GetCountriesAsync()
     {
-        // Defines a unique key for caching the countries data.
         var cacheKey = "Countries";
-        // Tries to get the value of Countries key from cache.
         if (!_cache.TryGetValue(cacheKey, out List<Country>? countries))
         {
-            // If not found in cache, fetch from the database.
-            countries = await _context.Countries
-                .AsNoTracking() // Improves performance for read-only queries
-                .ToListAsync();
-            // Stores the fetched countries in the cache with a 30-minute expiration.
-            _cache.Set(cacheKey, countries, _cacheExpiration);
+            countries = await _context.Countries.AsNoTracking().ToListAsync();
+            // Manual eviction means: do not set any expiration time
+            _cache.Set(cacheKey, countries);  // No expiration
         }
-        // Returns the cached or fresh data.
         return countries ?? new List<Country>();
     }
     
-    // Retrieves the list of states for a specific country, with caching.
+    // Method to remove countries from the cache manually
+    public void RemoveCountriesFromCache()
+    {
+        var cacheKey = "Countries";
+        _cache.Remove(cacheKey);
+    }
+    
+    // Add a Country and then clear the cache
+    public async Task AddCountry(Country country)
+    {
+        _context.Countries.Add(country);
+        await _context.SaveChangesAsync();
+        RemoveCountriesFromCache();
+    }
+    
+    // Update a Country and then clear the cache
+    public async Task UpdateCountry(Country updatedCountry)
+    {
+        _context.Countries.Update(updatedCountry);
+        await _context.SaveChangesAsync();
+        RemoveCountriesFromCache();
+    }
+    
+    // 2. Sliding Expiration for States
     public async Task<List<State>> GetStatesAsync(int countryId)
     {
-        // Unique cache key for states based on country ID.
         string cacheKey = $"States_{countryId}";
         if (!_cache.TryGetValue(cacheKey, out List<State>? states))
         {
-            // Fetch from DB if not cached
             states = await _context.States
                 .Where(s => s.CountryId == countryId)
                 .AsNoTracking()
                 .ToListAsync();
-            // Cache the result with a 30-minute expiration.
-            _cache.Set(cacheKey, states, _cacheExpiration);
+            // Configure sliding expiration
+            var cacheEntryOptions = new MemoryCacheEntryOptions()
+                .SetSlidingExpiration(TimeSpan.FromSeconds(30));
+            _cache.Set(cacheKey, states, cacheEntryOptions);
         }
         return states ?? new List<State>();
     }
-    
-    // Retrieves the list of cities for a specific state, with caching.
+
+    // 3. Absolute Expiration for Cities
     public async Task<List<City>> GetCitiesAsync(int stateId)
     {
-        // Unique cache key for cities based on state ID.
         string cacheKey = $"Cities_{stateId}";
         if (!_cache.TryGetValue(cacheKey, out List<City>? cities))
         {
-            // Fetch from DB if not cached
             cities = await _context.Cities
                 .Where(c => c.StateId == stateId)
                 .AsNoTracking()
                 .ToListAsync();
-            // Cache the result with a 30-minute expiration.
-            _cache.Set(cacheKey, cities, _cacheExpiration);
+            // Configure absolute expiration
+            var cacheEntryOptions = new MemoryCacheEntryOptions()
+                .SetAbsoluteExpiration(TimeSpan.FromSeconds(30));
+            
+            _cache.Set(cacheKey, cities, cacheEntryOptions);
         }
         return cities ?? new List<City>();
     }
+            
 }
