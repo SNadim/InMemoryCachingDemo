@@ -1,0 +1,6 @@
+@InMemoryCachingDemo_HostAddress = http://localhost:5289
+
+GET {{InMemoryCachingDemo_HostAddress}}/weatherforecast/
+Accept: application/json
+
+###
